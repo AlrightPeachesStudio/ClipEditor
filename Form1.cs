@@ -24,6 +24,27 @@ namespace ClipEditor
         private const int PreferredMinimumWindowWidth = 1050;
         private const int PreferredMinimumWindowHeight = 660;
         private const int WmClipboardUpdate = 0x031D;
+        private const int WmHotKey = 0x0312;
+        private const uint ModAlt = 0x0001;
+        private const uint ModControl = 0x0002;
+        private const uint ModShift = 0x0004;
+        private const uint ModNoRepeat = 0x4000;
+        private const int CopyAllHotKeyPrimaryId = 0x4301;
+        private const int CopyAllHotKeySecondaryId = 0x4302;
+
+        // “复制全部内容进剪切板”的两个全局快捷键，功能完全相同；
+        // 其中一个被其他软件占用时，另一个仍然可用。想改键位只需改这里。
+        private const uint CopyAllHotKeyPrimaryModifiers = ModNoRepeat;
+        private const Keys CopyAllHotKeyPrimaryKey = Keys.F9;
+        private const string CopyAllHotKeyPrimaryText = "F9";
+        private const uint CopyAllHotKeySecondaryModifiers =
+            ModControl | ModAlt | ModNoRepeat;
+        private const Keys CopyAllHotKeySecondaryKey = Keys.C;
+        private const string CopyAllHotKeySecondaryText = "Ctrl+Alt+C";
+
+        // 热键在其他软件前台时触发，看不到标题栏提示，所以用系统提示音反馈；
+        // 不想要声音就改成 false。
+        private static readonly bool PlayCopyAllHotKeySound = true;
         private const string MultiValueSeparator = "&&&";
         private const string DeveloperStoreUrlEnglish =
             "https://store.steampowered.com/search?term=Alright+Peaches+Studio";
@@ -41,6 +62,8 @@ namespace ClipEditor
         private bool useEnglish;
         private bool initializingPreferences;
         private bool clipboardListenerRegistered;
+        private bool copyAllHotKeyPrimaryRegistered;
+        private bool copyAllHotKeySecondaryRegistered;
         private bool changingHistorySelection;
         private bool normalizingEditorLineEndings;
         private uint programmaticClipboardSequenceNumber;
@@ -104,6 +127,20 @@ namespace ClipEditor
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool RemoveClipboardFormatListener(IntPtr windowHandle);
 
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool RegisterHotKey(
+            IntPtr windowHandle,
+            int id,
+            uint modifiers,
+            uint virtualKey);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool UnregisterHotKey(
+            IntPtr windowHandle,
+            int id);
+
         [DllImport("user32.dll")]
         private static extern uint GetClipboardSequenceNumber();
 
@@ -163,6 +200,7 @@ namespace ClipEditor
             EnsureClipboardHistoryEntry();
             UpdateTextStatistics();
             ApplyScreenSizeLimits();
+            ReportCopyAllHotKeyRegistrationProblems();
         }
 
         private void ApplyScreenSizeLimits()
@@ -808,6 +846,8 @@ namespace ClipEditor
             {
                 clipboardListenerRegistered = false;
             }
+
+            RegisterCopyAllHotKeys();
         }
 
         protected override void OnHandleDestroyed(EventArgs e)
@@ -838,11 +878,184 @@ namespace ClipEditor
                 clipboardListenerRegistered = false;
             }
 
+            UnregisterCopyAllHotKeys();
+
             base.OnHandleDestroyed(e);
+        }
+
+        private void RegisterCopyAllHotKeys()
+        {
+            copyAllHotKeyPrimaryRegistered = TryRegisterHotKey(
+                CopyAllHotKeyPrimaryId,
+                CopyAllHotKeyPrimaryModifiers,
+                CopyAllHotKeyPrimaryKey);
+            copyAllHotKeySecondaryRegistered = TryRegisterHotKey(
+                CopyAllHotKeySecondaryId,
+                CopyAllHotKeySecondaryModifiers,
+                CopyAllHotKeySecondaryKey);
+        }
+
+        private bool TryRegisterHotKey(int id, uint modifiers, Keys key)
+        {
+            try
+            {
+                // 返回 false 通常表示该组合键已被其他程序注册。
+                return RegisterHotKey(this.Handle, id, modifiers, (uint)key);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        private void UnregisterCopyAllHotKeys()
+        {
+            try
+            {
+                if (copyAllHotKeyPrimaryRegistered)
+                {
+                    UnregisterHotKey(this.Handle, CopyAllHotKeyPrimaryId);
+                }
+
+                if (copyAllHotKeySecondaryRegistered)
+                {
+                    UnregisterHotKey(this.Handle, CopyAllHotKeySecondaryId);
+                }
+            }
+            catch (Exception)
+            {
+                // 窗口即将销毁，注销失败时无需阻止程序退出。
+            }
+
+            copyAllHotKeyPrimaryRegistered = false;
+            copyAllHotKeySecondaryRegistered = false;
+        }
+
+        private void ReportCopyAllHotKeyRegistrationProblems()
+        {
+            if (copyAllHotKeyPrimaryRegistered &&
+                copyAllHotKeySecondaryRegistered)
+            {
+                return;
+            }
+
+            if (!copyAllHotKeyPrimaryRegistered &&
+                !copyAllHotKeySecondaryRegistered)
+            {
+                ShowStatus(
+                    Localize(
+                        "全局快捷键 " + CopyAllHotKeyPrimaryText + " 和 " +
+                        CopyAllHotKeySecondaryText +
+                        " 都被其他程序占用，请点击按钮复制",
+                        "Hotkeys " + CopyAllHotKeyPrimaryText + " and " +
+                        CopyAllHotKeySecondaryText +
+                        " are both in use by other apps; use the button instead"));
+            }
+            else if (!copyAllHotKeyPrimaryRegistered)
+            {
+                ShowStatus(
+                    Localize(
+                        "全局快捷键 " + CopyAllHotKeyPrimaryText +
+                        " 已被其他程序占用，请使用 " +
+                        CopyAllHotKeySecondaryText,
+                        "Hotkey " + CopyAllHotKeyPrimaryText +
+                        " is in use by another app; use " +
+                        CopyAllHotKeySecondaryText));
+            }
+            else
+            {
+                ShowStatus(
+                    Localize(
+                        "全局快捷键 " + CopyAllHotKeySecondaryText +
+                        " 已被其他程序占用，请使用 " +
+                        CopyAllHotKeyPrimaryText,
+                        "Hotkey " + CopyAllHotKeySecondaryText +
+                        " is in use by another app; use " +
+                        CopyAllHotKeyPrimaryText));
+            }
+        }
+
+        // 全局热键触发的“复制全部”。程序可能在后台或已最小化，
+        // 因此不弹 MessageBox，也不抢焦点，只更新标题栏并播放提示音。
+        private void CopyAllToClipboardByHotKey()
+        {
+            if (this.IsDisposed || this.Disposing)
+            {
+                return;
+            }
+
+            string text = textBox1.Text;
+            if (string.IsNullOrEmpty(text))
+            {
+                ShowStatus(
+                    Localize(
+                        "文本框中没有可复制的内容",
+                        "There is no text to copy"));
+                PlayCopyAllHotKeySoundIfEnabled(false);
+                return;
+            }
+
+            try
+            {
+                ExecuteClipboardOperation(
+                    () => Clipboard.SetDataObject(text, true));
+                RecordProgrammaticClipboardSequence();
+
+                ShowStatus(
+                    Localize(
+                        "已通过快捷键复制全部内容，可去别的地方直接粘贴了",
+                        "All text copied by hotkey"));
+                PlayCopyAllHotKeySoundIfEnabled(true);
+            }
+            catch (ExternalException)
+            {
+                ShowStatus(
+                    Localize(
+                        "剪贴板正被其他程序占用，请稍后再试",
+                        "The clipboard is in use by another application. Try again shortly"));
+                PlayCopyAllHotKeySoundIfEnabled(false);
+            }
+            catch (ThreadStateException)
+            {
+                ShowStatus(
+                    Localize(
+                        "当前线程无法访问剪贴板",
+                        "This thread cannot access the clipboard"));
+                PlayCopyAllHotKeySoundIfEnabled(false);
+            }
+        }
+
+        private static void PlayCopyAllHotKeySoundIfEnabled(bool success)
+        {
+            if (!PlayCopyAllHotKeySound)
+            {
+                return;
+            }
+
+            if (success)
+            {
+                System.Media.SystemSounds.Asterisk.Play();
+            }
+            else
+            {
+                System.Media.SystemSounds.Beep.Play();
+            }
         }
         protected override void WndProc(ref Message m)
         {
             base.WndProc(ref m);
+
+            if (m.Msg == WmHotKey)
+            {
+                int hotKeyId = m.WParam.ToInt32();
+                if (hotKeyId == CopyAllHotKeyPrimaryId ||
+                    hotKeyId == CopyAllHotKeySecondaryId)
+                {
+                    CopyAllToClipboardByHotKey();
+                }
+
+                return;
+            }
 
             if (m.Msg == WmClipboardUpdate &&
                 !this.Disposing &&
@@ -2489,6 +2702,17 @@ namespace ClipEditor
             }
 
             toolTip1.SetToolTip(
+                button2,
+                Localize(
+                    "复制文本框中的全部内容；全局快捷键：" +
+                    CopyAllHotKeyPrimaryText + " 或 " +
+                    CopyAllHotKeySecondaryText +
+                    "（程序在后台或最小化时也可使用）",
+                    "Copy all text in the editor. Global hotkeys: " +
+                    CopyAllHotKeyPrimaryText + " or " +
+                    CopyAllHotKeySecondaryText +
+                    " (work even when the app is in the background or minimized)"));
+            toolTip1.SetToolTip(
                 button19,
                 Localize("移除每行句首的 - 符号", "Remove a leading - from each line"));
             toolTip1.SetToolTip(
@@ -2949,8 +3173,11 @@ namespace ClipEditor
             }
             catch (Exception) { /* OCR still works without a saved preference. */ }
             ocrLanguageBox.TextChanged += (s, e) => {
-                try { using (RegistryKey key = Registry.CurrentUser.CreateSubKey(RegistryPath))
-                    if (key != null) key.SetValue("OcrLanguage", ocrLanguageBox.Text); }
+                try
+                {
+                    using (RegistryKey key = Registry.CurrentUser.CreateSubKey(RegistryPath))
+                        if (key != null) key.SetValue("OcrLanguage", ocrLanguageBox.Text);
+                }
                 catch (Exception) { }
             };
             clipboardPanel.Controls.Add(ocrCaptureButton);
@@ -3300,11 +3527,18 @@ namespace ClipEditor
                     throw new System.IO.FileNotFoundException(Localize(
                         "请用新版脚本重新打包 OCR，并替换整个 PaddleOCR 文件夹；缺少 model_manifest.json。",
                         "Rebuild OCR with the new scripts and replace the whole PaddleOCR folder; model_manifest.json is missing."));
-                ProcessStartInfo info = new ProcessStartInfo {
-                    FileName = executable, Arguments = "--serve", WorkingDirectory = root,
-                    UseShellExecute = false, CreateNoWindow = true,
-                    RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
-                    StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
+                ProcessStartInfo info = new ProcessStartInfo
+                {
+                    FileName = executable,
+                    Arguments = "--serve",
+                    WorkingDirectory = root,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardInput = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    StandardOutputEncoding = Encoding.UTF8,
+                    StandardErrorEncoding = Encoding.UTF8
                 };
                 info.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
                 info.EnvironmentVariables["DISABLE_MODEL_SOURCE_CHECK"] = "True";
