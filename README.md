@@ -12,7 +12,7 @@ Made by **Alright Peaches Studio**
 
 [English Introduction](#english)
 
-[开发者Alright Peaches Studio的其它软件和应用](https://store.steampowered.com/search/?l=schinese&term=Alright+Peaches+Studio)
+[开发者Alright Peaches Studio的其它软件和应用](https://store.steampowered.com/search/?developer=Alright%20Peaches%20Studio)
 
 [Also can be downloaded in Baidu百度 Pan](https://pan.baidu.com/s/17oPOAsueolcDaDSuXN09dw?pwd=6899)
 
