@@ -458,7 +458,7 @@ HKEY_CURRENT_USER\Software\Alright Peaches Studio\ClipEditor
 
 [简体中文简介](#简体中文简介)
 
-[More apps from the developer - Alright Peaches Studio](https://store.steampowered.com/search?term=Alright+Peaches+Studio)
+[More apps from the developer - Alright Peaches Studio](https://store.steampowered.com/search/?developer=Alright%20Peaches%20Studio)
 
 ![ClipEditor English interface](en.png)
 
