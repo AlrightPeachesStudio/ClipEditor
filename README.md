@@ -865,7 +865,7 @@ Do not post real passwords, keys, or private clipboard content in public reports
 
 **Made by Alright Peaches Studio**
 
-[More apps from the developer - Alright Peaches Studio](https://store.steampowered.com/search?term=Alright+Peaches+Studio)
+[More apps from the developer - Alright Peaches Studio](https://store.steampowered.com/search/?developer=Alright%20Peaches%20Studio)
 
 [View the latest ClipEditor version](https://github.com/AlrightPeachesStudio/ClipEditor)
 
